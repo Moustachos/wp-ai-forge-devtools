@@ -31,13 +31,7 @@ final class BaselineComparator
      */
     public static function compare(array $baseline, array $current): array
     {
-        if (($baseline['corpus'] ?? null) !== ($current['corpus'] ?? null)) {
-            throw new \InvalidArgumentException(\sprintf(
-                'Cannot compare a report on %s with one on %s.',
-                self::describe($baseline),
-                self::describe($current)
-            ));
-        }
+        self::assertSameCorpus($baseline, $current);
 
         $baseCombos = \is_array($baseline['combos'] ?? null) ? $baseline['combos'] : [];
         $currCombos = \is_array($current['combos'] ?? null) ? $current['combos'] : [];
@@ -102,6 +96,77 @@ final class BaselineComparator
         }
 
         return implode("\n", $lines) . "\n";
+    }
+
+    /**
+     * Per-model deltas over publishable runs (report key `models`), the shape
+     * the S26 decision rule reads. Reports written before that key existed
+     * give no rows. Verdicts stay with the reader: the band is the spec's.
+     *
+     * @param array<string, mixed> $baseline
+     * @param array<string, mixed> $current
+     * @return array<int, array{model: string, publishable_delta: int, global_delta: float, signature_delta: float, coverage_delta: float}>
+     */
+    public static function compareModels(array $baseline, array $current): array
+    {
+        self::assertSameCorpus($baseline, $current);
+
+        $baseModels = \is_array($baseline['models'] ?? null) ? $baseline['models'] : [];
+        $currModels = \is_array($current['models'] ?? null) ? $current['models'] : [];
+        $rows = [];
+
+        foreach (array_keys(array_intersect_key($currModels, $baseModels)) as $model) {
+            $base = \is_array($baseModels[$model]) ? $baseModels[$model] : [];
+            $curr = \is_array($currModels[$model]) ? $currModels[$model] : [];
+
+            $rows[] = [
+                'model' => (string) $model,
+                'publishable_delta' => (int) ($curr['publishable'] ?? 0) - (int) ($base['publishable'] ?? 0),
+                'global_delta' => self::delta($curr, $base, 'mean_global'),
+                'signature_delta' => self::delta($curr, $base, 'mean_signature'),
+                'coverage_delta' => self::delta($curr, $base, 'mean_coverage'),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param array<int, array{model: string, publishable_delta: int, global_delta: float, signature_delta: float, coverage_delta: float}> $rows
+     */
+    public static function modelsToMarkdown(array $rows): string
+    {
+        $lines = [];
+        $lines[] = '| model | Δ publishable | Δ global | Δ signature | Δ coverage |';
+        $lines[] = '|---|---|---|---|---|';
+
+        foreach ($rows as $row) {
+            $lines[] = \sprintf(
+                '| %s | %+d | %+.1f | %+.1f | %+.1f |',
+                $row['model'],
+                $row['publishable_delta'],
+                $row['global_delta'],
+                $row['signature_delta'],
+                $row['coverage_delta']
+            );
+        }
+
+        return implode("\n", $lines) . "\n";
+    }
+
+    /**
+     * @param array<string, mixed> $baseline
+     * @param array<string, mixed> $current
+     */
+    private static function assertSameCorpus(array $baseline, array $current): void
+    {
+        if (($baseline['corpus'] ?? null) !== ($current['corpus'] ?? null)) {
+            throw new \InvalidArgumentException(\sprintf(
+                'Cannot compare a report on %s with one on %s.',
+                self::describe($baseline),
+                self::describe($current)
+            ));
+        }
     }
 
     private static function classify(float $publishableDelta, float $globalDelta): string

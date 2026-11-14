@@ -90,6 +90,50 @@ final class CampaignReport
     }
 
     /**
+     * @return string[] Model ids in the order they first appear.
+     */
+    public function modelKeys(): array
+    {
+        $keys = [];
+
+        foreach ($this->runs as $run) {
+            $keys[$run->modelId] = true;
+        }
+
+        return array_keys($keys);
+    }
+
+    /**
+     * One model's runs read the way the S26 decision rule reads them: means
+     * over publishable runs only, because a run the gate failed is already
+     * counted by the publishable count. Inside the means it would be counted
+     * twice, and one such run moves an 18-run mean by several points.
+     *
+     * @return array{runs: int, publishable: int, mean_global: float, mean_signature: float, mean_coverage: float}
+     */
+    public function modelGateStats(string $modelId): array
+    {
+        $scored = array_values(array_filter(
+            $this->runs,
+            static fn (RunResult $run): bool => $run->modelId === $modelId && $run->isScored()
+        ));
+        $publishable = array_values(array_filter($scored, static fn (RunResult $run): bool => $run->isPublishable()));
+        $count = \count($publishable);
+
+        $mean = static fn (callable $value): float => $count === 0
+            ? 0.0
+            : round(array_sum(array_map($value, $publishable)) / $count, 1);
+
+        return [
+            'runs' => \count($scored),
+            'publishable' => $count,
+            'mean_global' => $mean(static fn (RunResult $run): int => $run->globalScore),
+            'mean_signature' => $mean(static fn (RunResult $run): int => $run->subscore('signature')),
+            'mean_coverage' => $mean(static fn (RunResult $run): int => $run->subscore('coverage')),
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function toArray(): array
@@ -127,6 +171,10 @@ final class CampaignReport
             'files_per_combo' => $this->filesPerCombo,
             'combos' => $combos,
             'totals' => $this->totals(),
+            'models' => array_combine(
+                $this->modelKeys(),
+                array_map(fn (string $model): array => $this->modelGateStats($model), $this->modelKeys())
+            ),
             'traps' => $this->traps?->toArray(),
         ];
     }
@@ -207,6 +255,25 @@ final class CampaignReport
             $totals['mean_coverage'],
             $totals['total_cost']
         );
+
+        $lines[] = '';
+        $lines[] = '### Per model, publishable runs only (S26 decision rule)';
+        $lines[] = '';
+        $lines[] = '| model | scored | publishable | mean global | mean signature | mean coverage |';
+        $lines[] = '|---|---|---|---|---|---|';
+
+        foreach ($this->modelKeys() as $model) {
+            $stats = $this->modelGateStats($model);
+            $lines[] = \sprintf(
+                '| %s | %d | %d | %.1f | %.1f | %.1f |',
+                $model,
+                $stats['runs'],
+                $stats['publishable'],
+                $stats['mean_global'],
+                $stats['mean_signature'],
+                $stats['mean_coverage']
+            );
+        }
 
         $repairs = $this->postprocessMarkdown();
         if ($repairs !== '') {

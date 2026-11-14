@@ -487,6 +487,13 @@ final class QgCampaignCommand
         WP_CLI::log('### Comparison against baseline');
         WP_CLI::log('');
         WP_CLI::log(BaselineComparator::toMarkdown($rows));
+
+        $modelRows = BaselineComparator::compareModels($baseline, $report->toArray());
+        if ($modelRows !== []) {
+            WP_CLI::log('### Per model, publishable runs only (S26 decision rule)');
+            WP_CLI::log('');
+            WP_CLI::log(BaselineComparator::modelsToMarkdown($modelRows));
+        }
     }
 
     private function reportPath(string $label, string $stamp, string $suffix): ?string

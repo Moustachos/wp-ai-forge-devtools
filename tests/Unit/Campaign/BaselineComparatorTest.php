@@ -190,4 +190,34 @@ class BaselineComparatorTest extends TestCase
 
         $this->assertSame(0.0, $rows[0]['coverage_delta']);
     }
+
+    public function testModelDeltasReadTheModelsKeyOnly(): void
+    {
+        $model = static fn (int $publishable, float $global): array => [
+            'runs' => 18, 'publishable' => $publishable, 'mean_global' => $global, 'mean_signature' => 90.0, 'mean_coverage' => 99.0,
+        ];
+
+        $rows = BaselineComparator::compareModels(
+            $this->report([]) + ['models' => ['gpt-6-luna' => $model(18, 95.7), 'old-model' => $model(18, 90.0)]],
+            $this->report([]) + ['models' => ['gpt-6-luna' => $model(17, 94.4)]]
+        );
+
+        $this->assertSame(
+            [['model' => 'gpt-6-luna', 'publishable_delta' => -1, 'global_delta' => -1.3, 'signature_delta' => 0.0, 'coverage_delta' => 0.0]],
+            $rows
+        );
+        $this->assertStringContainsString('| gpt-6-luna | -1 | -1.3 | +0.0 | +0.0 |', BaselineComparator::modelsToMarkdown($rows));
+    }
+
+    public function testAnOlderReportWithoutModelsGivesNoModelRows(): void
+    {
+        $this->assertSame([], BaselineComparator::compareModels($this->report([]), $this->report([]) + ['models' => []]));
+    }
+
+    public function testModelComparisonRefusesDifferentCorpora(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        BaselineComparator::compareModels(['corpus' => 'hard'], ['corpus' => null]);
+    }
 }

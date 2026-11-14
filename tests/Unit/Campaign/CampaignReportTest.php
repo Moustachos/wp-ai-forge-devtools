@@ -364,4 +364,30 @@ class CampaignReportTest extends TestCase
         $this->assertSame(85.0, $report->comboStats('a:b:c')['mean_coverage']);
         $this->assertSame(85.0, $report->toArray()['combos']['a:b:c']['mean_coverage']);
     }
+
+    public function testModelGateStatsLeaveRunsTheGateFailedOutOfTheMeans(): void
+    {
+        $report = new CampaignReport('t', null, 3, [
+            $this->makeRun(1, 'g:economic:blog', 'pass', 100, 90),
+            $this->makeRun(2, 'g:economic:landing', 'warnings', 90, 70),
+            $this->makeRun(3, 'g:economic:landing', 'fail', 0, 10),
+            $this->makeRun(4, 'o:economic:blog', 'pass', 80, 60, modelId: 'gpt-6-luna'),
+        ]);
+
+        $this->assertSame(['gemini-3.6-flash', 'gpt-6-luna'], $report->modelKeys());
+        $this->assertSame(
+            ['runs' => 3, 'publishable' => 2, 'mean_global' => 95.0, 'mean_signature' => 80.0, 'mean_coverage' => 85.0],
+            $report->modelGateStats('gemini-3.6-flash')
+        );
+        $this->assertSame(2, $report->toArray()['models']['gemini-3.6-flash']['publishable']);
+        $this->assertStringContainsString('| gemini-3.6-flash | 3 | 2 | 95.0 | 80.0 | 85.0 |', $report->toMarkdown());
+    }
+
+    public function testModelGateStatsWithNoPublishableRunDoNotDivideByZero(): void
+    {
+        $report = new CampaignReport('t', null, 1, [$this->makeRun(1, 'a:b:c', 'fail', 0)]);
+
+        $this->assertSame(0, $report->modelGateStats('gemini-3.6-flash')['publishable']);
+        $this->assertSame(0.0, $report->modelGateStats('gemini-3.6-flash')['mean_global']);
+    }
 }
