@@ -166,4 +166,28 @@ class BaselineComparatorTest extends TestCase
     {
         $this->assertSame([], BaselineComparator::compare(['corpus' => 'hard', 'combos' => []], ['corpus' => 'hard', 'combos' => []]));
     }
+
+    public function testCoverageDeltaIsReportedWhenBothSidesCarryIt(): void
+    {
+        $base = $this->combo(100.0, 95.0, 90.0) + ['mean_coverage' => 98.0];
+        $curr = $this->combo(100.0, 95.0, 90.0) + ['mean_coverage' => 93.5];
+
+        $rows = BaselineComparator::compare(
+            $this->report(['a:balanced:x' => $base]),
+            $this->report(['a:balanced:x' => $curr])
+        );
+
+        $this->assertSame(-4.5, $rows[0]['coverage_delta']);
+        $this->assertStringContainsString('| -4.5 |', BaselineComparator::toMarkdown($rows));
+    }
+
+    public function testAnOlderReportWithoutCoverageGivesNoCoverageDelta(): void
+    {
+        $rows = BaselineComparator::compare(
+            $this->report(['a:balanced:x' => $this->combo(100.0, 95.0, 90.0)]),
+            $this->report(['a:balanced:x' => $this->combo(100.0, 95.0, 90.0) + ['mean_coverage' => 90.0]])
+        );
+
+        $this->assertSame(0.0, $rows[0]['coverage_delta']);
+    }
 }

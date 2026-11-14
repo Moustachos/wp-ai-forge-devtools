@@ -42,7 +42,7 @@ final class CampaignReport
     }
 
     /**
-     * @return array{runs: int, failed: int, publishable_rate: float, mean_global: float, mean_signature: float, total_cost: float}
+     * @return array{runs: int, failed: int, publishable_rate: float, mean_global: float, mean_signature: float, mean_coverage: float, total_cost: float}
      */
     public function comboStats(string $comboKey): array
     {
@@ -50,7 +50,7 @@ final class CampaignReport
     }
 
     /**
-     * @return array{runs: int, failed: int, publishable_rate: float, mean_global: float, mean_signature: float, total_cost: float}
+     * @return array{runs: int, failed: int, publishable_rate: float, mean_global: float, mean_signature: float, mean_coverage: float, total_cost: float}
      */
     public function totals(): array
     {
@@ -112,7 +112,9 @@ final class CampaignReport
                 'publishable_rate' => $stats['publishable_rate'],
                 'mean_global' => $stats['mean_global'],
                 'mean_signature' => $stats['mean_signature'],
+                'mean_coverage' => $stats['mean_coverage'],
                 'total_cost' => $stats['total_cost'],
+                'postprocess_changes' => $this->postprocessMeans($key),
                 'runs' => $detail,
             ];
         }
@@ -176,33 +178,41 @@ final class CampaignReport
         }
 
         $lines[] = '';
-        $lines[] = '| combo | runs | failed | publishable | mean global | mean signature | cost |';
-        $lines[] = '|---|---|---|---|---|---|---|';
+        $lines[] = '| combo | runs | failed | publishable | mean global | mean signature | mean coverage | cost |';
+        $lines[] = '|---|---|---|---|---|---|---|---|';
 
         foreach ($this->comboKeys() as $key) {
             $stats = $this->comboStats($key);
             $lines[] = \sprintf(
-                '| %s | %d | %d | %.1f%% | %.1f | %.1f | $%.3f |',
+                '| %s | %d | %d | %.1f%% | %.1f | %.1f | %.1f | $%.3f |',
                 $key,
                 $stats['runs'],
                 $stats['failed'],
                 $stats['publishable_rate'],
                 $stats['mean_global'],
                 $stats['mean_signature'],
+                $stats['mean_coverage'],
                 $stats['total_cost']
             );
         }
 
         $totals = $this->totals();
         $lines[] = \sprintf(
-            '| **TOTAL** | %d | %d | %.1f%% | %.1f | %.1f | $%.3f |',
+            '| **TOTAL** | %d | %d | %.1f%% | %.1f | %.1f | %.1f | $%.3f |',
             $totals['runs'],
             $totals['failed'],
             $totals['publishable_rate'],
             $totals['mean_global'],
             $totals['mean_signature'],
+            $totals['mean_coverage'],
             $totals['total_cost']
         );
+
+        $repairs = $this->postprocessMarkdown();
+        if ($repairs !== '') {
+            $lines[] = '';
+            $lines[] = $repairs;
+        }
 
         if ($this->traps !== null) {
             $lines[] = '';
@@ -210,6 +220,81 @@ final class CampaignReport
         }
 
         return implode("\n", $lines) . "\n";
+    }
+
+    /**
+     * Mean repairs per run for each post-generation change type, over the
+     * scored runs that carry the data (the plugin stores it only while
+     * debugging). A type a run does not list counts as zero for that run.
+     *
+     * @return array{runs: int, means: array<string, float>}
+     */
+    public function postprocessMeans(string $comboKey): array
+    {
+        $runs = array_values(array_filter(
+            $this->runsFor($comboKey),
+            static fn (RunResult $r): bool => $r->isScored() && $r->postprocessChanges !== []
+        ));
+
+        if ($runs === []) {
+            return ['runs' => 0, 'means' => []];
+        }
+
+        $sums = [];
+        foreach ($runs as $run) {
+            foreach ($run->postprocessChanges as $type => $count) {
+                $sums[$type] = ($sums[$type] ?? 0) + $count;
+            }
+        }
+        ksort($sums);
+
+        return [
+            'runs' => \count($runs),
+            'means' => array_map(static fn (int $sum): float => round($sum / \count($runs), 2), $sums),
+        ];
+    }
+
+    /**
+     * One row per change type, one column per combo. Empty when no run
+     * carries post-processing data.
+     */
+    private function postprocessMarkdown(): string
+    {
+        $perCombo = [];
+        $types = [];
+        foreach ($this->comboKeys() as $key) {
+            $stats = $this->postprocessMeans($key);
+            if ($stats['runs'] === 0) {
+                continue;
+            }
+            $perCombo[$key] = $stats;
+            $types += array_fill_keys(array_keys($stats['means']), true);
+        }
+
+        if ($perCombo === []) {
+            return '';
+        }
+
+        ksort($types);
+        $keys = array_keys($perCombo);
+        $lines = [];
+        $lines[] = '### Post-processing repairs (mean per run)';
+        $lines[] = '';
+        $lines[] = '| change | ' . implode(' | ', $keys) . ' |';
+        $lines[] = '|---|' . str_repeat('---|', \count($keys));
+        $lines[] = '| *runs with data* | ' . implode(' | ', array_map(
+            static fn (string $k): string => (string) $perCombo[$k]['runs'],
+            $keys
+        )) . ' |';
+
+        foreach (array_keys($types) as $type) {
+            $lines[] = '| ' . $type . ' | ' . implode(' | ', array_map(
+                static fn (string $k): string => \sprintf('%.2f', $perCombo[$k]['means'][$type] ?? 0.0),
+                $keys
+            )) . ' |';
+        }
+
+        return implode("\n", $lines);
     }
 
     /**
@@ -225,7 +310,7 @@ final class CampaignReport
 
     /**
      * @param RunResult[] $runs
-     * @return array{runs: int, failed: int, publishable_rate: float, mean_global: float, mean_signature: float, total_cost: float}
+     * @return array{runs: int, failed: int, publishable_rate: float, mean_global: float, mean_signature: float, mean_coverage: float, total_cost: float}
      */
     private static function aggregate(array $runs): array
     {
@@ -240,6 +325,7 @@ final class CampaignReport
                 'publishable_rate' => 0.0,
                 'mean_global' => 0.0,
                 'mean_signature' => 0.0,
+                'mean_coverage' => 0.0,
                 'total_cost' => 0.0,
             ];
         }
@@ -247,6 +333,7 @@ final class CampaignReport
         $publishable = 0;
         $globalSum = 0;
         $signatureSum = 0;
+        $coverageSum = 0;
         $costSum = 0.0;
 
         foreach ($runs as $run) {
@@ -256,6 +343,7 @@ final class CampaignReport
 
             $globalSum += $run->globalScore;
             $signatureSum += $run->subscore('signature');
+            $coverageSum += $run->subscore('coverage');
             $costSum += $run->cost;
         }
 
@@ -265,6 +353,7 @@ final class CampaignReport
             'publishable_rate' => round(100 * $publishable / $count, 1),
             'mean_global' => round($globalSum / $count, 1),
             'mean_signature' => round($signatureSum / $count, 1),
+            'mean_coverage' => round($coverageSum / $count, 1),
             'total_cost' => round($costSum, 4),
         ];
     }

@@ -98,4 +98,15 @@ class CampaignRunnerTest extends TestCase
         $this->assertSame('Untitled', $meta[0]['content_title']);
         $this->assertArrayNotHasKey('source_filename', $meta[0]);
     }
+
+    public function testDecodeCountsKeepsOnlyNamedWholeCounts(): void
+    {
+        $this->assertSame(
+            ['columns_swapped' => 2, 'stray_void_removed' => 0],
+            CampaignRunner::decodeCounts('{"columns_swapped":2,"stray_void_removed":0,"bad":-1,"text":"3","0":4,"f":1.5}')
+        );
+        $this->assertSame([], CampaignRunner::decodeCounts(null));
+        $this->assertSame([], CampaignRunner::decodeCounts('not json'));
+        $this->assertSame([], CampaignRunner::decodeCounts('[1,2]'));
+    }
 }

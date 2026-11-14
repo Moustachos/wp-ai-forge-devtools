@@ -6,13 +6,39 @@
  * Run from wp-lab:
  *   npx wp-env run cli wp eval-file wp-content/plugins/wp-ai-forge-devtools/bench/block-validity/export.php
  *
+ * Or for one campaign arm only, given its qg-campaign JSON report and an
+ * output directory name under out/ (S26):
+ *   npx wp-env run cli wp eval-file wp-content/plugins/wp-ai-forge-devtools/bench/block-validity/export.php  *     wp-content/uploads/aiforge-dev/<report>.json <arm>
+ *
  * Payloads are fetched one task at a time: joining the longtext payloads
  * against task_meta in a single query wedges the Docker MySQL.
  */
 
 global $wpdb;
 
+$onlyIds = null;
 $out = __DIR__ . '/out';
+
+if (isset($args[0])) {
+    $report = json_decode((string) file_get_contents(ABSPATH . ltrim($args[0], '/')), true);
+    if (!is_array($report) || !is_array($report['combos'] ?? null)) {
+        WP_CLI::error("Not a qg-campaign report: {$args[0]}");
+    }
+    $onlyIds = [];
+    foreach ($report['combos'] as $combo) {
+        foreach ((array) ($combo['runs'] ?? []) as $run) {
+            if (isset($run['task_id']) && empty($run['failed'])) {
+                $onlyIds[] = (int) $run['task_id'];
+            }
+        }
+    }
+    if ($onlyIds === []) {
+        WP_CLI::error('The report lists no generated run.');
+    }
+    $arm = preg_replace('/[^a-z0-9_-]/i', '', (string) ($args[1] ?? 'arm'));
+    $out .= '/' . ($arm !== '' ? $arm : 'arm');
+}
+
 if (!is_dir($out)) {
     mkdir($out, 0775, true);
 }
@@ -25,8 +51,9 @@ $rows = $wpdb->get_results(
     "SELECT t.id, t.parent_id, t.created_at
        FROM {$tasks} t
       WHERE t.task_type = 'llm_generate' AND t.status = 'completed'
-        AND EXISTS (SELECT 1 FROM {$payloads} p WHERE p.task_id = t.id AND p.payload_type = 'result_content')
-      ORDER BY t.id",
+        AND EXISTS (SELECT 1 FROM {$payloads} p WHERE p.task_id = t.id AND p.payload_type = 'result_content')"
+    . ($onlyIds !== null ? ' AND t.id IN (' . implode(',', array_map('intval', $onlyIds)) . ')' : '')
+    . " ORDER BY t.id",
     ARRAY_A
 );
 

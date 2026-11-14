@@ -423,6 +423,33 @@ final class CampaignRunner
             failed: $failed,
             rootId: $rootId,
             sourceFile: $sourceFile,
+            postprocessChanges: self::decodeCounts($meta['postprocess_changes'] ?? null),
         );
+    }
+
+    /**
+     * Task meta is shared storage: keep only string keys with whole-number counts.
+     *
+     * @return array<string, int>
+     */
+    public static function decodeCounts(?string $json): array
+    {
+        if ($json === null || $json === '') {
+            return [];
+        }
+
+        $decoded = json_decode($json, true);
+        if (!\is_array($decoded)) {
+            return [];
+        }
+
+        $counts = [];
+        foreach ($decoded as $type => $count) {
+            if (\is_string($type) && \is_int($count) && $count >= 0) {
+                $counts[$type] = $count;
+            }
+        }
+
+        return $counts;
     }
 }

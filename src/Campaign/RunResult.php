@@ -21,6 +21,9 @@ final class RunResult
      *                     look like a model collapsing.
      * @param ?int $rootId The batch root: one per repeat.
      * @param ?string $sourceFile Corpus file id, from the parent task's source_filename meta.
+     * @param array<string, int> $postprocessChanges What each post-generation pass repaired
+     *                                               (plugin meta `postprocess_changes`, stored only while
+     *                                               debugging). Empty when the run carries none.
      */
     public function __construct(
         public readonly int $taskId,
@@ -33,6 +36,7 @@ final class RunResult
         public readonly bool $failed = false,
         public readonly ?int $rootId = null,
         public readonly ?string $sourceFile = null,
+        public readonly array $postprocessChanges = [],
     ) {
     }
 
@@ -79,6 +83,10 @@ final class RunResult
 
         if ($this->sourceFile !== null) {
             $array['file'] = $this->sourceFile;
+        }
+
+        if ($this->postprocessChanges !== []) {
+            $array['postprocess_changes'] = $this->postprocessChanges;
         }
 
         return $array;

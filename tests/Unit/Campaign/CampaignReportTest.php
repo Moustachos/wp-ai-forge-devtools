@@ -310,4 +310,58 @@ class CampaignReportTest extends TestCase
         $this->assertNull($array['corpus']);
         $this->assertNull($array['traps']);
     }
+
+    // --- Post-processing repairs ---
+
+    private function runWithChanges(int $taskId, string $comboKey, array $changes, string $verdict = 'pass'): RunResult
+    {
+        return new RunResult(
+            taskId: $taskId,
+            comboKey: $comboKey,
+            modelId: 'gemini-3.8-flash',
+            verdict: $verdict,
+            globalScore: 90,
+            subscores: ['coverage' => 100],
+            cost: 0.05,
+            postprocessChanges: $changes,
+        );
+    }
+
+    public function testPostprocessMeansCountAMissingTypeAsZeroAndSkipRunsWithoutData(): void
+    {
+        $report = new CampaignReport('t', null, 3, [
+            $this->runWithChanges(1, 'g:eco:x', ['heading_level_corrected' => 2, 'columns_swapped' => 1]),
+            $this->runWithChanges(2, 'g:eco:x', ['columns_swapped' => 0]),
+            $this->runWithChanges(3, 'g:eco:x', []),
+            $this->runWithChanges(4, 'g:eco:x', ['columns_swapped' => 9], 'unknown'),
+        ]);
+
+        $this->assertSame(
+            ['runs' => 2, 'means' => ['columns_swapped' => 0.5, 'heading_level_corrected' => 1.0]],
+            $report->postprocessMeans('g:eco:x')
+        );
+    }
+
+    public function testRepairsSectionAppearsOnlyWhenARunCarriesData(): void
+    {
+        $without = new CampaignReport('t', null, 1, [$this->runWithChanges(1, 'g:eco:x', [])]);
+        $this->assertStringNotContainsString('Post-processing repairs', $without->toMarkdown());
+
+        $with = new CampaignReport('t', null, 1, [$this->runWithChanges(1, 'g:eco:x', ['columns_swapped' => 2])]);
+        $markdown = $with->toMarkdown();
+        $this->assertStringContainsString('### Post-processing repairs (mean per run)', $markdown);
+        $this->assertStringContainsString('| columns_swapped | 2.00 |', $markdown);
+        $this->assertSame(['columns_swapped' => 2], $with->toArray()['combos']['g:eco:x']['runs'][0]['postprocess_changes']);
+    }
+
+    public function testMeanCoverageIsAggregated(): void
+    {
+        $report = new CampaignReport('t', null, 2, [
+            $this->makeRun(1, 'a:b:c', 'pass', 95),
+            $this->makeRun(2, 'a:b:c', 'pass', 95),
+        ]);
+
+        $this->assertSame(85.0, $report->comboStats('a:b:c')['mean_coverage']);
+        $this->assertSame(85.0, $report->toArray()['combos']['a:b:c']['mean_coverage']);
+    }
 }

@@ -26,6 +26,21 @@ The scripts reuse the smoke harness's Playwright and credentials (`../../smoke`)
 so `smoke/npm install` must have run once. The verdict comes from the lab
 site's own editor: its exact Gutenberg, and every block the site registers.
 
+## One campaign arm (spec S26)
+
+The S26 decision rule reads the invalid-block share of each arm. Export only
+the runs of one `qg-campaign` report into `out/<arm>/`, then:
+
+```bash
+npx wp-env run cli wp eval-file wp-content/plugins/wp-ai-forge-devtools/bench/block-validity/export.php \
+  wp-content/uploads/aiforge-dev/<report>.json <arm>      # from wp-lab
+node editor.mjs --dir=out/<arm>
+node arm-summary.mjs --dir=out/<arm>                     # invalid share per model
+```
+
+Never-generated runs are skipped. The share counts blocks the editor flags
+invalid, `core/missing` excluded, over every block of the arm's generations.
+
 ## Net check (spec S18 Phase A)
 
 ```bash

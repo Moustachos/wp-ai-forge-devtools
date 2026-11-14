@@ -27,7 +27,7 @@ final class BaselineComparator
     /**
      * @param array<string, mixed> $baseline
      * @param array<string, mixed> $current
-     * @return array<int, array{combo: string, status: string, publishable_delta: float, global_delta: float, signature_delta: float}>
+     * @return array<int, array{combo: string, status: string, publishable_delta: float, global_delta: float, signature_delta: float, coverage_delta: float}>
      */
     public static function compare(array $baseline, array $current): array
     {
@@ -50,25 +50,30 @@ final class BaselineComparator
             $inCurr = \array_key_exists($key, $currCombos);
 
             if (!$inBase) {
-                $rows[] = self::row((string) $key, self::STATUS_NEW, 0.0, 0.0, 0.0);
+                $rows[] = self::row((string) $key, self::STATUS_NEW, 0.0, 0.0, 0.0, 0.0);
                 continue;
             }
 
             if (!$inCurr) {
-                $rows[] = self::row((string) $key, self::STATUS_MISSING, 0.0, 0.0, 0.0);
+                $rows[] = self::row((string) $key, self::STATUS_MISSING, 0.0, 0.0, 0.0, 0.0);
                 continue;
             }
 
             $publishableDelta = self::delta($currCombos[$key], $baseCombos[$key], 'publishable_rate');
             $globalDelta = self::delta($currCombos[$key], $baseCombos[$key], 'mean_global');
             $signatureDelta = self::delta($currCombos[$key], $baseCombos[$key], 'mean_signature');
+            // Reports written before coverage was aggregated carry no mean to subtract.
+            $coverageDelta = isset($currCombos[$key]['mean_coverage'], $baseCombos[$key]['mean_coverage'])
+                ? self::delta($currCombos[$key], $baseCombos[$key], 'mean_coverage')
+                : 0.0;
 
             $rows[] = self::row(
                 (string) $key,
                 self::classify($publishableDelta, $globalDelta),
                 $publishableDelta,
                 $globalDelta,
-                $signatureDelta
+                $signatureDelta,
+                $coverageDelta
             );
         }
 
@@ -76,22 +81,23 @@ final class BaselineComparator
     }
 
     /**
-     * @param array<int, array{combo: string, status: string, publishable_delta: float, global_delta: float, signature_delta: float}> $rows
+     * @param array<int, array{combo: string, status: string, publishable_delta: float, global_delta: float, signature_delta: float, coverage_delta: float}> $rows
      */
     public static function toMarkdown(array $rows): string
     {
         $lines = [];
-        $lines[] = '| combo | status | Δ publishable | Δ global | Δ signature |';
-        $lines[] = '|---|---|---|---|---|';
+        $lines[] = '| combo | status | Δ publishable | Δ global | Δ signature | Δ coverage |';
+        $lines[] = '|---|---|---|---|---|---|';
 
         foreach ($rows as $row) {
             $lines[] = \sprintf(
-                '| %s | %s | %+.1f%% | %+.1f | %+.1f |',
+                '| %s | %s | %+.1f%% | %+.1f | %+.1f | %+.1f |',
                 $row['combo'],
                 $row['status'],
                 $row['publishable_delta'],
                 $row['global_delta'],
-                $row['signature_delta']
+                $row['signature_delta'],
+                $row['coverage_delta']
             );
         }
 
@@ -131,14 +137,15 @@ final class BaselineComparator
     }
 
     /**
-     * @return array{combo: string, status: string, publishable_delta: float, global_delta: float, signature_delta: float}
+     * @return array{combo: string, status: string, publishable_delta: float, global_delta: float, signature_delta: float, coverage_delta: float}
      */
     private static function row(
         string $combo,
         string $status,
         float $publishableDelta,
         float $globalDelta,
-        float $signatureDelta
+        float $signatureDelta,
+        float $coverageDelta
     ): array {
         return [
             'combo' => $combo,
@@ -146,6 +153,7 @@ final class BaselineComparator
             'publishable_delta' => $publishableDelta,
             'global_delta' => $globalDelta,
             'signature_delta' => $signatureDelta,
+            'coverage_delta' => $coverageDelta,
         ];
     }
 }
