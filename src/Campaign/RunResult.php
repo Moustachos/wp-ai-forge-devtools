@@ -24,6 +24,8 @@ final class RunResult
      * @param array<string, int> $postprocessChanges What each post-generation pass repaired
      *                                               (plugin meta `postprocess_changes`, stored only while
      *                                               debugging). Empty when the run carries none.
+     * @param array{sentences: int, kept: float, tail_kept: float}|null $retention Source sentences found
+     *                                                                         verbatim in the output (SentenceRetention).
      */
     public function __construct(
         public readonly int $taskId,
@@ -37,6 +39,7 @@ final class RunResult
         public readonly ?int $rootId = null,
         public readonly ?string $sourceFile = null,
         public readonly array $postprocessChanges = [],
+        public readonly ?array $retention = null,
     ) {
     }
 
@@ -87,6 +90,10 @@ final class RunResult
 
         if ($this->postprocessChanges !== []) {
             $array['postprocess_changes'] = $this->postprocessChanges;
+        }
+
+        if ($this->retention !== null) {
+            $array['retention'] = $this->retention;
         }
 
         return $array;

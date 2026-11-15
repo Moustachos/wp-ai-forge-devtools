@@ -109,7 +109,7 @@ final class CampaignReport
      * counted by the publishable count. Inside the means it would be counted
      * twice, and one such run moves an 18-run mean by several points.
      *
-     * @return array{runs: int, publishable: int, mean_global: float, mean_signature: float, mean_coverage: float}
+     * @return array{runs: int, publishable: int, mean_global: float, mean_signature: float, mean_coverage: float, mean_retention: ?float, mean_retention_tail: ?float}
      */
     public function modelGateStats(string $modelId): array
     {
@@ -123,6 +123,7 @@ final class CampaignReport
         $mean = static fn (callable $value): float => $count === 0
             ? 0.0
             : round(array_sum(array_map($value, $publishable)) / $count, 1);
+        $retention = self::retentionMeans($publishable);
 
         return [
             'runs' => \count($scored),
@@ -130,6 +131,8 @@ final class CampaignReport
             'mean_global' => $mean(static fn (RunResult $run): int => $run->globalScore),
             'mean_signature' => $mean(static fn (RunResult $run): int => $run->subscore('signature')),
             'mean_coverage' => $mean(static fn (RunResult $run): int => $run->subscore('coverage')),
+            'mean_retention' => $retention['kept'] ?? null,
+            'mean_retention_tail' => $retention['tail_kept'] ?? null,
         ];
     }
 
@@ -159,6 +162,7 @@ final class CampaignReport
                 'mean_coverage' => $stats['mean_coverage'],
                 'total_cost' => $stats['total_cost'],
                 'postprocess_changes' => $this->postprocessMeans($key),
+                'retention' => self::retentionMeans($this->runsFor($key)),
                 'runs' => $detail,
             ];
         }
@@ -259,20 +263,39 @@ final class CampaignReport
         $lines[] = '';
         $lines[] = '### Per model, publishable runs only (S26 decision rule)';
         $lines[] = '';
-        $lines[] = '| model | scored | publishable | mean global | mean signature | mean coverage |';
-        $lines[] = '|---|---|---|---|---|---|';
+        $lines[] = '| model | scored | publishable | mean global | mean signature | mean coverage | retention | retention, tail |';
+        $lines[] = '|---|---|---|---|---|---|---|---|';
 
         foreach ($this->modelKeys() as $model) {
             $stats = $this->modelGateStats($model);
             $lines[] = \sprintf(
-                '| %s | %d | %d | %.1f | %.1f | %.1f |',
+                '| %s | %d | %d | %.1f | %.1f | %.1f | %s | %s |',
                 $model,
                 $stats['runs'],
                 $stats['publishable'],
                 $stats['mean_global'],
                 $stats['mean_signature'],
-                $stats['mean_coverage']
+                $stats['mean_coverage'],
+                self::percentOrDash($stats['mean_retention']),
+                self::percentOrDash($stats['mean_retention_tail'])
             );
+        }
+
+        $retentionRows = [];
+        foreach ($this->comboKeys() as $key) {
+            $retention = self::retentionMeans($this->runsFor($key));
+            if ($retention !== null) {
+                $retentionRows[] = \sprintf('| %s | %d | %.1f | %.1f |', $key, $retention['runs'], $retention['kept'], $retention['tail_kept']);
+            }
+        }
+
+        if ($retentionRows !== []) {
+            $lines[] = '';
+            $lines[] = '### Sentence retention per combo (% of source sentences kept verbatim, publishable runs)';
+            $lines[] = '';
+            $lines[] = '| combo | runs | all | last fifth |';
+            $lines[] = '|---|---|---|---|';
+            array_push($lines, ...$retentionRows);
         }
 
         $repairs = $this->postprocessMarkdown();
@@ -373,6 +396,37 @@ final class CampaignReport
             $this->runs,
             static fn (RunResult $run): bool => $run->comboKey === $comboKey
         ));
+    }
+
+    /**
+     * Mean sentence retention over the publishable runs that carry it, the
+     * runs the decision rule reads. Null when none does (an older report).
+     *
+     * @param RunResult[] $runs
+     * @return array{runs: int, kept: float, tail_kept: float}|null
+     */
+    private static function retentionMeans(array $runs): ?array
+    {
+        $measured = array_values(array_filter(
+            $runs,
+            static fn (RunResult $run): bool => $run->isPublishable() && $run->retention !== null
+        ));
+        $count = \count($measured);
+
+        if ($count === 0) {
+            return null;
+        }
+
+        return [
+            'runs' => $count,
+            'kept' => round(array_sum(array_map(static fn (RunResult $run): float => $run->retention['kept'] ?? 0.0, $measured)) / $count, 1),
+            'tail_kept' => round(array_sum(array_map(static fn (RunResult $run): float => $run->retention['tail_kept'] ?? 0.0, $measured)) / $count, 1),
+        ];
+    }
+
+    private static function percentOrDash(?float $value): string
+    {
+        return $value === null ? '-' : \sprintf('%.1f', $value);
     }
 
     /**

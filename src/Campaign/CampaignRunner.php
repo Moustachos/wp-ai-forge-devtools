@@ -424,7 +424,18 @@ final class CampaignRunner
             rootId: $rootId,
             sourceFile: $sourceFile,
             postprocessChanges: self::decodeCounts($meta['postprocess_changes'] ?? null),
+            retention: $failed ? null : $this->retentionOf($llmId),
         );
+    }
+
+    /**
+     * @return array{sentences: int, kept: float, tail_kept: float}|null
+     */
+    private function retentionOf(int $llmId): ?array
+    {
+        $artifacts = $this->loadRunArtifacts($llmId);
+
+        return $artifacts === null ? null : SentenceRetention::measure($artifacts['markdown'], $artifacts['output']);
     }
 
     /**

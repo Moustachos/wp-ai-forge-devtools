@@ -17,7 +17,8 @@ class CampaignReportTest extends TestCase
         int $global,
         int $signature = 80,
         float $cost = 0.10,
-        string $modelId = 'gemini-3.6-flash'
+        string $modelId = 'gemini-3.6-flash',
+        ?array $retention = null
     ): RunResult {
         return new RunResult(
             taskId: $taskId,
@@ -34,6 +35,7 @@ class CampaignReportTest extends TestCase
                 'dups' => 95,
             ],
             cost: $cost,
+            retention: $retention,
         );
     }
 
@@ -376,11 +378,11 @@ class CampaignReportTest extends TestCase
 
         $this->assertSame(['gemini-3.6-flash', 'gpt-6-luna'], $report->modelKeys());
         $this->assertSame(
-            ['runs' => 3, 'publishable' => 2, 'mean_global' => 95.0, 'mean_signature' => 80.0, 'mean_coverage' => 85.0],
+            ['runs' => 3, 'publishable' => 2, 'mean_global' => 95.0, 'mean_signature' => 80.0, 'mean_coverage' => 85.0, 'mean_retention' => null, 'mean_retention_tail' => null],
             $report->modelGateStats('gemini-3.6-flash')
         );
         $this->assertSame(2, $report->toArray()['models']['gemini-3.6-flash']['publishable']);
-        $this->assertStringContainsString('| gemini-3.6-flash | 3 | 2 | 95.0 | 80.0 | 85.0 |', $report->toMarkdown());
+        $this->assertStringContainsString('| gemini-3.6-flash | 3 | 2 | 95.0 | 80.0 | 85.0 | - | - |', $report->toMarkdown());
     }
 
     public function testModelGateStatsWithNoPublishableRunDoNotDivideByZero(): void
@@ -389,5 +391,37 @@ class CampaignReportTest extends TestCase
 
         $this->assertSame(0, $report->modelGateStats('gemini-3.6-flash')['publishable']);
         $this->assertSame(0.0, $report->modelGateStats('gemini-3.6-flash')['mean_global']);
+    }
+
+    public function testRetentionIsAveragedOverPublishableRunsThatCarryIt(): void
+    {
+        $kept = static fn (float $all, float $tail): array => ['sentences' => 40, 'kept' => $all, 'tail_kept' => $tail];
+        $report = new CampaignReport('t', null, 4, [
+            $this->makeRun(1, 'g:economic:blog', 'pass', 100, retention: $kept(90.0, 80.0)),
+            $this->makeRun(2, 'g:economic:blog', 'warnings', 90, retention: $kept(70.0, 40.0)),
+            $this->makeRun(3, 'g:economic:blog', 'fail', 0, retention: $kept(10.0, 0.0)),
+            $this->makeRun(4, 'g:economic:blog', 'pass', 100),
+        ]);
+
+        $stats = $report->modelGateStats('gemini-3.6-flash');
+        $this->assertSame(80.0, $stats['mean_retention']);
+        $this->assertSame(60.0, $stats['mean_retention_tail']);
+
+        $array = $report->toArray();
+        $this->assertSame(['runs' => 2, 'kept' => 80.0, 'tail_kept' => 60.0], $array['combos']['g:economic:blog']['retention']);
+        $this->assertSame($kept(90.0, 80.0), $array['combos']['g:economic:blog']['runs'][0]['retention']);
+        $this->assertArrayNotHasKey('retention', $array['combos']['g:economic:blog']['runs'][3]);
+
+        $markdown = $report->toMarkdown();
+        $this->assertStringContainsString('| gemini-3.6-flash | 4 | 3 | 96.7 | 80.0 | 85.0 | 80.0 | 60.0 |', $markdown);
+        $this->assertStringContainsString('| g:economic:blog | 2 | 80.0 | 60.0 |', $markdown);
+    }
+
+    public function testAReportWithoutRetentionShowsNoRetentionSection(): void
+    {
+        $report = new CampaignReport('t', null, 1, [$this->makeRun(1, 'a:b:c', 'pass', 100)]);
+
+        $this->assertNull($report->toArray()['combos']['a:b:c']['retention']);
+        $this->assertStringNotContainsString('Sentence retention', $report->toMarkdown());
     }
 }

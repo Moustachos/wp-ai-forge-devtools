@@ -105,7 +105,7 @@ final class BaselineComparator
      *
      * @param array<string, mixed> $baseline
      * @param array<string, mixed> $current
-     * @return array<int, array{model: string, publishable_delta: int, global_delta: float, signature_delta: float, coverage_delta: float}>
+     * @return array<int, array{model: string, publishable_delta: int, global_delta: float, signature_delta: float, coverage_delta: float, retention_delta: ?float, retention_tail_delta: ?float}>
      */
     public static function compareModels(array $baseline, array $current): array
     {
@@ -125,6 +125,8 @@ final class BaselineComparator
                 'global_delta' => self::delta($curr, $base, 'mean_global'),
                 'signature_delta' => self::delta($curr, $base, 'mean_signature'),
                 'coverage_delta' => self::delta($curr, $base, 'mean_coverage'),
+                'retention_delta' => self::optionalDelta($curr, $base, 'mean_retention'),
+                'retention_tail_delta' => self::optionalDelta($curr, $base, 'mean_retention_tail'),
             ];
         }
 
@@ -132,22 +134,25 @@ final class BaselineComparator
     }
 
     /**
-     * @param array<int, array{model: string, publishable_delta: int, global_delta: float, signature_delta: float, coverage_delta: float}> $rows
+     * @param array<int, array{model: string, publishable_delta: int, global_delta: float, signature_delta: float, coverage_delta: float, retention_delta: ?float, retention_tail_delta: ?float}> $rows
      */
     public static function modelsToMarkdown(array $rows): string
     {
         $lines = [];
-        $lines[] = '| model | Δ publishable | Δ global | Δ signature | Δ coverage |';
-        $lines[] = '|---|---|---|---|---|';
+        $lines[] = '| model | Δ publishable | Δ global | Δ signature | Δ coverage | Δ retention | Δ retention, tail |';
+        $lines[] = '|---|---|---|---|---|---|---|';
+        $signed = static fn (?float $delta): string => $delta === null ? '-' : \sprintf('%+.1f', $delta);
 
         foreach ($rows as $row) {
             $lines[] = \sprintf(
-                '| %s | %+d | %+.1f | %+.1f | %+.1f |',
+                '| %s | %+d | %+.1f | %+.1f | %+.1f | %s | %s |',
                 $row['model'],
                 $row['publishable_delta'],
                 $row['global_delta'],
                 $row['signature_delta'],
-                $row['coverage_delta']
+                $row['coverage_delta'],
+                $signed($row['retention_delta']),
+                $signed($row['retention_tail_delta'])
             );
         }
 
@@ -190,6 +195,19 @@ final class BaselineComparator
         return isset($report['corpus'])
             ? 'corpus ' . $report['corpus']
             : 'source batch ' . ($report['source_batch'] ?? '?');
+    }
+
+    /**
+     * @param array<string, mixed> $current
+     * @param array<string, mixed> $baseline
+     */
+    private static function optionalDelta(array $current, array $baseline, string $field): ?float
+    {
+        if (!isset($current[$field], $baseline[$field])) {
+            return null;
+        }
+
+        return self::delta($current, $baseline, $field);
     }
 
     /**

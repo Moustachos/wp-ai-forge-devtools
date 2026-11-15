@@ -203,10 +203,10 @@ class BaselineComparatorTest extends TestCase
         );
 
         $this->assertSame(
-            [['model' => 'gpt-6-luna', 'publishable_delta' => -1, 'global_delta' => -1.3, 'signature_delta' => 0.0, 'coverage_delta' => 0.0]],
+            [['model' => 'gpt-6-luna', 'publishable_delta' => -1, 'global_delta' => -1.3, 'signature_delta' => 0.0, 'coverage_delta' => 0.0, 'retention_delta' => null, 'retention_tail_delta' => null]],
             $rows
         );
-        $this->assertStringContainsString('| gpt-6-luna | -1 | -1.3 | +0.0 | +0.0 |', BaselineComparator::modelsToMarkdown($rows));
+        $this->assertStringContainsString('| gpt-6-luna | -1 | -1.3 | +0.0 | +0.0 | - | - |', BaselineComparator::modelsToMarkdown($rows));
     }
 
     public function testAnOlderReportWithoutModelsGivesNoModelRows(): void
@@ -219,5 +219,23 @@ class BaselineComparatorTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
 
         BaselineComparator::compareModels(['corpus' => 'hard'], ['corpus' => null]);
+    }
+
+    public function testRetentionDeltaNeedsBothReportsToCarryIt(): void
+    {
+        $model = static fn (?float $kept, ?float $tail): array => [
+            'runs' => 18, 'publishable' => 18, 'mean_global' => 95.0, 'mean_signature' => 90.0, 'mean_coverage' => 99.0,
+            'mean_retention' => $kept, 'mean_retention_tail' => $tail,
+        ];
+
+        $rows = BaselineComparator::compareModels(
+            $this->report([]) + ['models' => ['a' => $model(82.2, 70.1), 'b' => $model(null, null)]],
+            $this->report([]) + ['models' => ['a' => $model(72.2, 44.4), 'b' => $model(90.0, 88.0)]]
+        );
+
+        $this->assertSame(-10.0, $rows[0]['retention_delta']);
+        $this->assertSame(-25.7, $rows[0]['retention_tail_delta']);
+        $this->assertNull($rows[1]['retention_delta']);
+        $this->assertStringContainsString('| a | +0 | +0.0 | +0.0 | +0.0 | -10.0 | -25.7 |', BaselineComparator::modelsToMarkdown($rows));
     }
 }
