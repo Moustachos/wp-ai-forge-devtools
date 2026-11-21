@@ -19,6 +19,16 @@ class GenerationDocumentTest extends TestCase
         $this->assertTrue($doc->hasStatSlot());
     }
 
+    public function testAStrayClosingDivDoesNotHideWhatFollows(): void
+    {
+        $doc = new GenerationDocument('<div class="wp-block-group"><p>Avant.</p></div></div><h2>Après</h2><p class="is-style-stat-value">48h</p><p>La suite du texte.</p><a href="/contact">Contact</a>');
+
+        $this->assertSame('Avant. Après 48h La suite du texte. Contact', $doc->plainText());
+        $this->assertSame(['48h'], $doc->statValues());
+        $this->assertContains('/contact', $doc->links());
+        $this->assertCount(1, $doc->headings());
+    }
+
     public function testTestimonialAttributionIsTheNextStrongBeforeTheNextTestimonial(): void
     {
         $html = '<div><p class="is-style-testimonial">« Un travail soigné. »</p>'

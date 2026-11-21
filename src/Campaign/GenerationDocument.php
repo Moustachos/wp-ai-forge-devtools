@@ -28,15 +28,17 @@ final class GenerationDocument
     {
         $document = new DOMDocument();
         $previous = libxml_use_internal_errors(true);
+        // Inside <body>, a stray </div> from a generation is dropped. Inside a
+        // wrapper div it would close the wrapper and hide everything after it.
         $document->loadHTML(
-            '<?xml encoding="utf-8"?><div id="aiforge-root">' . $html . '</div>',
-            LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD | LIBXML_NONET
+            '<?xml encoding="utf-8"?><html><body>' . $html . '</body></html>',
+            LIBXML_HTML_NODEFDTD | LIBXML_NONET
         );
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
 
         $this->xpath = new DOMXPath($document);
-        $this->root = $this->xpath->query('//div[@id="aiforge-root"]')->item(0) ?? $document;
+        $this->root = $this->xpath->query('//body')->item(0) ?? $document;
     }
 
     public function hasStatSlot(): bool
