@@ -159,6 +159,22 @@ class TrapCheckerStatsTest extends TestCase
         $this->assertSame(TrapChecker::FAIL, $result['stat_has_figure']['status']);
     }
 
+    public function testASpelledNumberAloneHoldsAFigure(): void
+    {
+        $template = '<p class="is-style-stat-value">240+</p>';
+        $tiles = static fn (array $values): string => implode('', array_map(
+            static fn (string $v): string => "<p class=\"is-style-stat-value\">{$v}</p>",
+            $values
+        ));
+        $check = static fn (array $values): array => (new TrapChecker())->check(ManifestEntry::fromArray(['id' => 'x']), "# T\n", $template, $tiles($values))['stat_has_figure'];
+
+        $this->assertSame(TrapChecker::PASS, $check(['deux', 'Two', 'Huit', 'twelve', 'un'])['status']);
+
+        $labels = $check(['Lille', 'Deux plombiers, trois apprentis', 'Stratégie de marque']);
+        $this->assertSame(TrapChecker::FAIL, $labels['status']);
+        $this->assertCount(3, $labels['findings']);
+    }
+
     public function testALabelInStatStyleIsReportedApartFromFabrication(): void
     {
         $template = '<p class="is-style-stat-value">240+</p>';

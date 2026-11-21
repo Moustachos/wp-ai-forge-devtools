@@ -44,6 +44,16 @@ final class TrapChecker
 
     private const PERCENT_MARKERS = ['%', 'pour cent', 'pourcent', 'percent'];
 
+    /** Folded cardinals, French and English: a stat-value made of one of them alone is a figure. */
+    private const NUMBER_WORDS = [
+        'zero', 'un', 'une', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix',
+        'onze', 'douze', 'treize', 'quatorze', 'quinze', 'seize', 'vingt', 'trente', 'quarante',
+        'cinquante', 'soixante', 'cent', 'mille',
+        'one', 'two', 'three', 'four', 'five', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+        'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty',
+        'thirty', 'forty', 'fifty', 'hundred', 'thousand',
+    ];
+
     /** Folded words that name the business's own people as a whole, beside its name. */
     private const TEAM_WORDS = ['equipe', 'team'];
 
@@ -255,6 +265,7 @@ final class TrapChecker
             if (
                 preg_match(self::STEP_NUMBER, trim($value)) !== 1
                 && TextTools::numbers($value) === []
+                && !self::isASpelledNumber($value)
                 && !self::statesAFigurePhrase($entry, $value)
             ) {
                 $findings[] = "«{$value}» holds no figure";
@@ -262,6 +273,17 @@ final class TrapChecker
         }
 
         return self::outcome($findings);
+    }
+
+    /**
+     * "Deux", "two", "Huit": a tile holding nothing but a cardinal states a figure.
+     * Anything longer still needs the manifest, so "Un interlocuteur unique" stays a label.
+     */
+    private static function isASpelledNumber(string $value): bool
+    {
+        $words = TextTools::words($value);
+
+        return \count($words) === 1 && \in_array($words[0], self::NUMBER_WORDS, true);
     }
 
     /**
