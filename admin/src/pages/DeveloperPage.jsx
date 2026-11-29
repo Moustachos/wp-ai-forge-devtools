@@ -1,6 +1,7 @@
 import { __ } from '@wordpress/i18n';
 import SanitizerTester from '../components/SanitizerTester';
 import LicenseScenarioSelector from '../components/LicenseScenarioSelector';
+import FakeSearchConsoleToggle from '../components/FakeSearchConsoleToggle';
 
 function DeveloperPage() {
 	return (
@@ -15,6 +16,7 @@ function DeveloperPage() {
 
 			<div className="aiforge-developer-page__sections">
 				<LicenseScenarioSelector />
+				{window.aiforgeDevData?.isDevMode && <FakeSearchConsoleToggle />}
 				<SanitizerTester />
 			</div>
 		</div>

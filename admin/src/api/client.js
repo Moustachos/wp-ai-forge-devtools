@@ -71,6 +71,15 @@ export const api = {
             body: JSON.stringify({ scenario }),
         }),
 
+    // Fake Search Console data
+    getFakeSearchConsole: () => request('/fake-search-console'),
+
+    setFakeSearchConsole: (enabled) =>
+        request('/fake-search-console', {
+            method: 'POST',
+            body: JSON.stringify({ enabled }),
+        }),
+
     // Main plugin API (templates)
     getTemplates: () => request('/ci-templates', {}, true),
     getTemplate: (id) => request(`/ci-templates/${id}`, {}, true),
