@@ -16,6 +16,7 @@ use AIForge\Cli\VisionBenchCommand;
 use AIForge\Cli\VisionPickerCommand;
 use AIForge\REST\DemoModeController;
 use AIForge\REST\DevModeController;
+use AIForge\REST\FakeSearchConsoleController;
 use AIForge\REST\LicenseScenarioController;
 use AIForge\REST\SanitizerController;
 use AIForge\REST\VisionQueryController;
@@ -61,6 +62,7 @@ class DevTools
         DemoMode::register();
         DevMode::register();
         Demo\DemoLicenseProvider::register();
+        Demo\FakeSearchConsole::register();
         $this->registerRest();
         $this->registerAdminAssets();
         $this->registerDeveloperPage();
@@ -121,6 +123,7 @@ class DevTools
             (new SanitizerController())->register_routes();
             (new LicenseScenarioController())->register_routes();
             (new VisionQueryController())->register_routes();
+            (new FakeSearchConsoleController())->register_routes();
         });
     }
 
