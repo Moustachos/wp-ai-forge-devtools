@@ -25,7 +25,7 @@ const SYNC_LABELS = {
 		'ai-forge-devtools'
 	),
 	skipped: __(
-		"Aucune synchro lancée : choisissez d'abord une propriété dans Réglages, Services.",
+		"Aucune synchro lancée : choisissez d'abord une propriété dans Réglages, Intégrations.",
 		'ai-forge-devtools'
 	),
 	unavailable: __(
